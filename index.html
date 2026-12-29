@@ -87,10 +87,6 @@
                     </button>
                 </div>
                 <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1" id="preset-locations"></div>
-                <div id="distance-alert-box" class="hidden mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2">
-                    <i class="fa-solid fa-circle-info mt-0.5 text-amber-600"></i>
-                    <span id="distance-alert-text"></span>
-                </div>
             </div>
         </section>
 
@@ -133,6 +129,7 @@
 
         const KNOWN_PLACES = [
             // 快捷樞紐
+            { id: 'muiwo', name: '梅窩', lat: 22.2644, lng: 114.0005 },
             { id: 'central', name: '中環碼頭', lat: 22.2869, lng: 114.1566 },
             { id: 'tungchung', name: '東涌站', lat: 22.2896, lng: 113.9413 },
             // 香港島（4區）
@@ -164,6 +161,7 @@
         ];
 
         const PRESET_LOCATIONS = [
+            KNOWN_PLACES.find(p => p.id === 'muiwo'),
             KNOWN_PLACES.find(p => p.id === 'central'),
             KNOWN_PLACES.find(p => p.id === 'tungchung'),
             KNOWN_PLACES.find(p => p.id === 'puio'),
@@ -645,18 +643,15 @@
                         </div>
                         <div class="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                             <span><i class="fa-regular fa-clock mr-1 text-slate-400"></i>${route.duration}</span>
-                            <span><i class="fa-solid fa-coins mr-1 text-slate-400"></i>${route.fare}</span>
+                            <span><i class="fa-solid fa-dollar-sign mr-1 text-slate-400"></i>${route.fare}</span>
+                            ${route.distanceText ? `<span class="text-slate-600 font-medium"><i class="fa-solid fa-ruler-horizontal mr-1 text-slate-400"></i>${route.distanceText}</span>` : ''}
+                            <span class="bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full text-[10px] font-medium">${scheduleLabel}時間表</span>
+                            ${route.officialUrl ? `<a href="${route.officialUrl}" target="_blank" rel="noopener" class="text-emerald-600 hover:underline font-medium"><i class="fa-solid fa-arrow-up-right-from-square mr-1 text-[10px]"></i>官方時間表</a>` : ''}
                         </div>
                         ${routeOptionsHtml}
                         ${stopSelectorHtml}
-                        <div class="mt-3 pt-3 border-t border-slate-100">
-                            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                                <p class="text-[11px] font-semibold text-slate-500">接下來 4 個預計到站時間・<span class="text-slate-700">${scheduleLabel}</span></p>
-                                ${route.officialUrl ? `<a href="${route.officialUrl}" target="_blank" rel="noopener" class="text-[11px] text-emerald-600 hover:underline font-medium">官方時間表 <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i></a>` : ''}
-                            </div>
-                            <div class="grid grid-cols-4 gap-2">
-                                ${departuresHtml}
-                            </div>
+                        <div class="mt-3 grid grid-cols-4 gap-2">
+                            ${departuresHtml}
                         </div>
                         ${allStopsTimetableHtml}
                     </div>
@@ -666,27 +661,40 @@
 
         function renderRoutes() {
             const container = document.getElementById('routes-container');
-            const alertBox = document.getElementById('distance-alert-box');
-            const alertText = document.getElementById('distance-alert-text');
             const countEl = document.getElementById('route-count');
-            const now = getHKNow();
+            if (!container || !countEl) return;
 
+            const now = getHKNow();
+            const distToMuiWo = currentUserPos ? calculateDistance(currentUserPos.lat, currentUserPos.lng, MUI_WO_COORDS.lat, MUI_WO_COORDS.lng) : Infinity;
             const distToTungChung = currentUserPos ? calculateDistance(currentUserPos.lat, currentUserPos.lng, 22.2896, 113.9413) : Infinity;
             const distToCentral = currentUserPos ? calculateDistance(currentUserPos.lat, currentUserPos.lng, 22.2869, 114.1566) : Infinity;
+            const distTungChungToMuiWo = calculateDistance(22.2896, 113.9413, MUI_WO_COORDS.lat, MUI_WO_COORDS.lng);
+            const distCentralToMuiWo = calculateDistance(22.2869, 114.1566, MUI_WO_COORDS.lat, MUI_WO_COORDS.lng);
 
+            const isInMuiWo = !isFallbackMode && (currentPosLabel.includes('梅窩') || distToMuiWo <= 1.5);
             const isInTungChung = !isFallbackMode && (currentPosLabel.includes('東涌') || distToTungChung <= 2.5);
             const isInCentral = !isFallbackMode && (currentPosLabel.includes('中環') || distToCentral <= 2.5);
 
-            if (isInTungChung) {
-                alertBox.classList.remove('hidden');
-                alertText.innerHTML = `你目前在<strong>東涌</strong>，只顯示 <strong>3M 巴士 → 梅窩</strong>（4 個班次）。`;
+            const bus3mWithDist = { ...BUS_3M_ROUTE, distanceText: `距離約 ${formatDistance(distTungChungToMuiWo)}` };
+            const ferryCentralWithDist = { ...FERRY_CENTRAL_ROUTE, distanceText: `距離約 ${formatDistance(distCentralToMuiWo)}` };
+
+            if (isInMuiWo) {
+                countEl.textContent = '已抵達目的地';
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl border border-emerald-200 shadow-sm p-8 text-center">
+                        <div class="w-16 h-16 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-3xl mb-3">
+                            <i class="fa-solid fa-house-chimney"></i>
+                        </div>
+                        <h4 class="text-xl font-bold text-slate-800">已到家</h4>
+                        <p class="text-sm text-slate-500 mt-1">你目前已抵達梅窩，好好休息吧！</p>
+                    </div>
+                `;
+            } else if (isInTungChung) {
                 countEl.textContent = '1 條路線';
-                container.innerHTML = renderRouteCard(BUS_3M_ROUTE, now);
+                container.innerHTML = renderRouteCard(bus3mWithDist, now);
             } else if (isInCentral) {
-                alertBox.classList.remove('hidden');
-                alertText.innerHTML = `你目前在<strong>中環</strong>，只顯示 <strong>中環船 → 梅窩</strong>（4 個班次）。`;
                 countEl.textContent = '1 條路線';
-                container.innerHTML = renderRouteCard(FERRY_CENTRAL_ROUTE, now);
+                container.innerHTML = renderRouteCard(ferryCentralWithDist, now);
             } else {
                 const matchedPlace = KNOWN_PLACES.find(p => p.name === currentPosLabel);
                 const placeKey = matchedPlace?.id || 'default';
@@ -704,6 +712,7 @@
                     routeNo: activeTcRoute,
                     routeOptions: tcOptions,
                     originName: matchedPlace?.toTungChungDesc || '請在上方輸入或選擇出發地以顯示具體巴士號',
+                    distanceText: currentUserPos ? `距離約 ${formatDistance(distToTungChung)}` : '',
                     stops: liveRouteStopsCache[activeTcRoute.toUpperCase()]?.stops || tcStops,
                     isGovData: Boolean(liveRouteStopsCache[activeTcRoute.toUpperCase()]?.stops),
                     stopOffset: selectedToTungChungStopOffset,
@@ -714,6 +723,7 @@
                     routeNo: activeCentralRoute,
                     routeOptions: centralOptions,
                     originName: matchedPlace?.toCentralDesc || '請在上方輸入或選擇出發地以顯示具體巴士號',
+                    distanceText: currentUserPos ? `距離約 ${formatDistance(distToCentral)}` : '',
                     stops: liveRouteStopsCache[activeCentralRoute.toUpperCase()]?.stops || centralStops,
                     isGovData: Boolean(liveRouteStopsCache[activeCentralRoute.toUpperCase()]?.stops),
                     stopOffset: selectedToCentralStopOffset,
@@ -727,19 +737,20 @@
                     fetchGovBusStops(activeCentralRoute).then(res => { if (res) renderRoutes(); });
                 }
 
-                alertBox.classList.remove('hidden');
-                alertText.innerHTML = `你目前不在東涌或中環，以下提供兩組轉乘方案（各顯示 4 個班次）：<strong>去東涌巴士（${toTcRoute.routeNo}）＋ 3M 巴士</strong> 及 <strong>去中環巴士（${toCentralRoute.routeNo}）＋ 船去梅窩</strong>。`;
+                const totalDistTc = currentUserPos ? distToTungChung + distTungChungToMuiWo : null;
+                const totalDistCentral = currentUserPos ? distToCentral + distCentralToMuiWo : null;
+
                 countEl.textContent = '2 組方案';
                 container.innerHTML = `
                     <div class="space-y-2">
-                        <p class="text-xs font-bold text-teal-700 px-1 flex items-center gap-1.5"><i class="fa-solid fa-1"></i>方案一：${toTcRoute.routeNo} 去東涌 ＋ 3M 巴士</p>
+                        <p class="text-xs font-bold text-teal-700 px-1 flex items-center gap-1.5"><i class="fa-solid fa-1"></i>方案一：${toTcRoute.routeNo} 去東涌 ＋ 3M 巴士${totalDistTc !== null ? `（總距離約 ${formatDistance(totalDistTc)}）` : ''}</p>
                         ${renderRouteCard(toTcRoute, now)}
-                        ${renderRouteCard(BUS_3M_ROUTE, now)}
+                        ${renderRouteCard(bus3mWithDist, now)}
                     </div>
                     <div class="space-y-2 pt-2">
-                        <p class="text-xs font-bold text-blue-700 px-1 flex items-center gap-1.5"><i class="fa-solid fa-2"></i>方案二：${toCentralRoute.routeNo} 去中環 ＋ 船去梅窩</p>
+                        <p class="text-xs font-bold text-blue-700 px-1 flex items-center gap-1.5"><i class="fa-solid fa-2"></i>方案二：${toCentralRoute.routeNo} 去中環 ＋ 船去梅窩${totalDistCentral !== null ? `（總距離約 ${formatDistance(totalDistCentral)}）` : ''}</p>
                         ${renderRouteCard(toCentralRoute, now)}
-                        ${renderRouteCard(FERRY_CENTRAL_ROUTE, now)}
+                        ${renderRouteCard(ferryCentralWithDist, now)}
                     </div>
                 `;
             }
