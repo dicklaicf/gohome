@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>回梅窩交通指南 | 即時 GPS 與班次</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Font Awesome 圖示 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- 載入 Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-gradient-to-r from-emerald-600 to-teal-700 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-3xl mx-auto px-4 py-4 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-white/20 p-2.5 rounded-xl backdrop-blur-sm">
+                    <i class="fa-solid fa-ferry text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-wide">返梅窩交通指南</h1>
+                    <p class="text-xs text-emerald-100 flex items-center gap-1.5 mt-0.5">
+                        <span id="live-clock" class="font-mono font-semibold">--:--:--</span>
+                        <span>•</span>
+                        <span id="day-type-badge" class="bg-white/20 px-1.5 py-0.5 rounded text-[10px]">載入中...</span>
+                    </p>
+                </div>
+            </div>
+            <button id="refresh-gps-btn" class="bg-white/15 hover:bg-white/25 active:scale-95 transition px-3 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 border border-white/20">
+                <i class="fa-solid fa-location-crosshairs"></i>
+                <span class="hidden sm:inline">重新定位</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="max-w-3xl w-full mx-auto px-4 py-5 flex-grow space-y-5">
+
+        <!-- GPS 狀態與模擬切換卡片 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-3">
+                    <div id="gps-icon-box" class="mt-0.5 w-9 h-9 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-spinner fa-spin"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">目前位置狀態</p>
+                        <h2 id="location-status" class="text-sm sm:text-base font-bold text-slate-800">正在獲取 GPS 定位...</h2>
+                        <p id="location-coords" class="text-xs text-slate-400 font-mono mt-0.5">請允許瀏覽器存取位置資訊</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 模擬位置快捷鍵 -->
+            <div class="mt-4 pt-3 border-t border-slate-100">
+                <p class="text-xs text-slate-500 mb-2 flex items-center gap-1.5">
+                    <i class="fa-solid fa-map-pin text-emerald-600"></i>
+                    <span>輸入或選擇出發地（目的地固定為梅窩）：</span>
+                </p>
+                <div class="flex flex-col sm:flex-row gap-2 mb-3">
+                    <div class="relative flex-1">
+                        <input id="origin-input" type="text" placeholder="輸入香港地名，例如：旺角、銅鑼灣、沙田、東涌..."
+                            class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500">
+                        <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    </div>
+                    <select id="origin-select" class="px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500">
+                        <option value="">-- 選擇香港十八區 --</option>
+                    </select>
+                    <button id="origin-search-btn" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs sm:text-sm font-semibold rounded-xl transition shrink-0">
+                        查詢
+                    </button>
+                </div>
+                <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1" id="preset-locations"></div>
+                <div id="distance-alert-box" class="hidden mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2">
+                    <i class="fa-solid fa-circle-info mt-0.5 text-amber-600"></i>
+                    <span id="distance-alert-text"></span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 交通路線列表標題 -->
+        <div class="flex items-center justify-between px-1">
+            <h3 class="text-sm font-bold text-slate-700 flex items-center gap-2">
+                <i class="fa-solid fa-route text-emerald-600"></i>
+                <span>前往梅窩交通方案（每項顯示 4 個班次）</span>
+            </h3>
+            <span id="route-count" class="text-xs font-medium text-slate-500 bg-slate-200/70 px-2.5 py-0.5 rounded-full">計算中...</span>
+        </div>
+
+        <!-- 交通路線卡片容器 -->
+        <section id="routes-container" class="space-y-4">
+            <!-- 由 JS 動態渲染 -->
+        </section>
+
+    </main>
+
+    <!-- 頁尾與官方連結 -->
+    <footer class="bg-white border-t border-slate-200 mt-8 py-5 px-4 text-center text-xs text-slate-500 space-y-2">
+        <p>班次資料僅供參考，實際情況請以官方公布為準：</p>
+        <div class="flex flex-wrap justify-center gap-3">
+            <a href="https://www.td.gov.hk/tc/transport_in_hong_kong/public_transport/ferries/service_details/index.html" target="_blank" rel="noopener" class="text-emerald-600 hover:underline">運輸署渡輪詳情</a>
+            <span>•</span>
+            <a href="https://www.nlb.com.hk/tc/route/6" target="_blank" rel="noopener" class="text-emerald-600 hover:underline">新大嶼山巴士 3M</a>
+            <span>•</span>
+            <a href="https://data.gov.hk/" target="_blank" rel="noopener" class="text-emerald-600 hover:underline">資料一線通 DATA.GOV.HK</a>
+        </div>
+    </footer>
+
+    <!-- 自訂 Toast 提示框 -->
+    <div id="toast-box" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900/90 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg z-50 backdrop-blur-sm">
+        <span id="toast-message"></span>
+    </div>
+
+    <script>
+        // --- 1. 模擬地點與路線資料 ---
+        const MUI_WO_COORDS = { lat: 22.2644, lng: 114.0005 };
+
+        const KNOWN_PLACES = [
+            // 快捷樞紐
+            { id: 'central', name: '中環碼頭', lat: 22.2869, lng: 114.1566 },
+            { id: 'tungchung', name: '東涌站', lat: 22.2896, lng: 113.9413 },
+            // 香港島（4區）
+            { id: 'central_western', name: '中西區', lat: 22.2860, lng: 114.1444, toTungChungBus: 'E11 / E11A', toTungChungDesc: '中西區（上環/中環）→ 東涌市中心', toCentralBus: '1 / 2 / 5B / 720', toCentralDesc: '中西區 → 中環碼頭' },
+            { id: 'wanchai', name: '灣仔區', lat: 22.2797, lng: 114.1717, toTungChungBus: 'E11 / E11A', toTungChungDesc: '灣仔 / 銅鑼灣 → 東涌市中心', toCentralBus: '2 / 5B / 720 / 722', toCentralDesc: '灣仔 / 銅鑼灣 → 中環碼頭' },
+            { id: 'eastern', name: '東區', lat: 22.2841, lng: 114.2241, toTungChungBus: 'E11 / A12', toTungChungDesc: '北角 / 鰂魚涌 / 柴灣 → 東涌', toCentralBus: '720 / 722 / 788', toCentralDesc: '東區 → 中環碼頭' },
+            { id: 'southern', name: '南區', lat: 22.2473, lng: 114.1588, toTungChungBus: 'A10', toTungChungDesc: '香港仔 / 鴨脷洲 → 機場轉 S1 往東涌', toCentralBus: '7 / 70 / 91 / 97', toCentralDesc: '香港仔 / 南區 → 中環碼頭' },
+            // 九龍（5區）
+            { id: 'yautsimmong', name: '油尖旺區', lat: 22.3125, lng: 114.1722, toTungChungBus: 'E21 / E21A / E21X', toTungChungDesc: '旺角 / 油麻地 / 尖沙咀 → 東涌', toCentralBus: '104 / 904 / 天星小輪', toCentralDesc: '油尖旺 → 中環 / 尖沙咀碼頭' },
+            { id: 'shamshuipo', name: '深水埗區', lat: 22.3302, lng: 114.1595, toTungChungBus: 'E21 / E21A', toTungChungDesc: '深水埗 / 長沙灣 → 東涌市中心', toCentralBus: '904 / 905 / 112', toCentralDesc: '深水埗 → 中環碼頭' },
+            { id: 'kowlooncity', name: '九龍城區', lat: 22.3282, lng: 114.1916, toTungChungBus: 'E23 / E23A', toTungChungDesc: '紅磡 / 土瓜灣 / 九龍城 → 東涌', toCentralBus: '101 / 111 / 115', toCentralDesc: '九龍城 → 中環 / 紅磡渡輪' },
+            { id: 'wongtaisin', name: '黃大仙區', lat: 22.3418, lng: 114.1938, toTungChungBus: 'E22 / E22A', toTungChungDesc: '黃大仙 / 鑽石山 → 東涌市中心', toCentralBus: '111 / 116 / 港鐵', toCentralDesc: '黃大仙 → 中環' },
+            { id: 'kwuntong', name: '觀塘區', lat: 22.3121, lng: 114.2261, toTungChungBus: 'E22 / E22A', toTungChungDesc: '觀塘 / 九龍灣 / 藍田 → 東涌', toCentralBus: '601 / 619 / 港鐵', toCentralDesc: '觀塘 → 中環' },
+            // 新界（9區）
+            { id: 'kwaitsing', name: '葵青區', lat: 22.3549, lng: 114.1261, toTungChungBus: 'E32', toTungChungDesc: '葵芳 / 青衣 → 東涌市中心', toCentralBus: '930 / 948 / 港鐵東涌線', toCentralDesc: '葵青 → 中環' },
+            { id: 'tsuenwan', name: '荃灣區', lat: 22.3736, lng: 114.1173, toTungChungBus: 'E31', toTungChungDesc: '荃灣（愉景新城）→ 東涌', toCentralBus: '930 / 930X', toCentralDesc: '荃灣 → 中環碼頭' },
+            { id: 'tuenmun', name: '屯門區', lat: 22.3908, lng: 113.9726, toTungChungBus: 'E33 / E33P', toTungChungDesc: '屯門市中心 → 東涌市中心', toCentralBus: '960 / 961 / 962X', toCentralDesc: '屯門 → 中環 / 灣仔' },
+            { id: 'yuenlong', name: '元朗區', lat: 22.4445, lng: 114.0222, toTungChungBus: 'E36 / E36A', toTungChungDesc: '元朗 / 天水圍 → 東涌', toCentralBus: '968 / 969', toCentralDesc: '元朗 / 天水圍 → 中環' },
+            { id: 'north', name: '北區', lat: 22.4947, lng: 114.1381, toTungChungBus: 'A43 / A43P', toTungChungDesc: '上水 / 粉嶺 → 機場轉 S1 往東涌', toCentralBus: '673 / 978', toCentralDesc: '上水 / 粉嶺 → 中環' },
+            { id: 'taipo', name: '大埔區', lat: 22.4508, lng: 114.1642, toTungChungBus: 'E41', toTungChungDesc: '大埔中心 → 東涌 / 機場', toCentralBus: '307 / 907C', toCentralDesc: '大埔 → 中環' },
+            { id: 'shatin', name: '沙田區', lat: 22.3820, lng: 114.1870, toTungChungBus: 'E42 / E42P', toTungChungDesc: '沙田市中心 / 馬鞍山 → 東涌', toCentralBus: '680 / 681 / 982X', toCentralDesc: '沙田 → 中環 / 金鐘' },
+            { id: 'saikung', name: '西貢區', lat: 22.3814, lng: 114.2705, toTungChungBus: 'E22A', toTungChungDesc: '將軍澳 → 東涌市中心', toCentralBus: '690 / 694', toCentralDesc: '將軍澳 / 西貢 → 中環' },
+            { id: 'islands', name: '離島區', lat: 22.2644, lng: 114.0005, toTungChungBus: '3M / 11 / 23', toTungChungDesc: '大嶼山（貝澳/昂坪/大澳）→ 東涌', toCentralBus: '請先搭 3M 回梅窩碼頭', toCentralDesc: '大嶼山 → 梅窩碼頭 → 中環船' },
+            // 其他常用地標
+            { id: 'puio', name: '貝澳', lat: 22.2415, lng: 113.9781, toTungChungBus: '3M / 11 / 23', toTungChungDesc: '貝澳 → 東涌市中心', toCentralBus: '請先搭 3M 回梅窩碼頭', toCentralDesc: '貝澳 → 梅窩碼頭 → 中環船' },
+            { id: 'ngongping', name: '昂坪', lat: 22.2562, lng: 113.9038, toTungChungBus: '23', toTungChungDesc: '昂坪 → 東涌市中心', toCentralBus: '2 → 梅窩碼頭', toCentralDesc: '昂坪 → 梅窩碼頭 → 中環船' },
+            { id: 'db', name: '愉景灣', lat: 22.2952, lng: 114.0170, toTungChungBus: 'DB01R', toTungChungDesc: '愉景灣 → 東涌站', toCentralBus: '愉景灣渡輪', toCentralDesc: '愉景灣 → 中環 3 號碼頭' },
+            { id: 'airport', name: '香港機場', lat: 22.3133, lng: 113.9137, toTungChungBus: 'S1 / S56 / S64', toTungChungDesc: '機場 → 東涌站', toCentralBus: 'A11 / E11', toCentralDesc: '機場 → 中環碼頭' }
+        ];
+
+        const PRESET_LOCATIONS = [
+            KNOWN_PLACES.find(p => p.id === 'central'),
+            KNOWN_PLACES.find(p => p.id === 'tungchung'),
+            KNOWN_PLACES.find(p => p.id === 'puio'),
+            KNOWN_PLACES.find(p => p.id === 'ngongping'),
+            KNOWN_PLACES.find(p => p.id === 'db'),
+            KNOWN_PLACES.find(p => p.id === 'airport')
+        ];
+
+        // 1. 東涌 3M → 梅窩（固定班次參考）
+        const BUS_3M_ROUTE = {
+            id: 'bus-3m',
+            type: 'bus',
+            typeName: '新大嶼山巴士',
+            routeNo: '3M',
+            originName: '東涌市中心 → 梅窩碼頭',
+            duration: '約 40 分鐘',
+            fare: '平日 $12.2 / 假日 $19.2',
+            operator: '新大嶼山巴士 NLB',
+            color: 'emerald',
+            icon: 'fa-bus',
+            officialUrl: 'https://www.nlb.com.hk/tc/route/6',
+            timetable: {
+                weekday: [
+                    '06:00', '06:25', '06:50', '07:15', '07:40', '08:05', '08:30', '09:00',
+                    '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00',
+                    '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00',
+                    '17:25', '17:50', '18:15', '18:40', '19:05', '19:30', '20:00', '20:30',
+                    '21:00', '21:30', '21:55', '22:25', '23:05', '23:45', '00:20', '00:50'
+                ],
+                weekend: [
+                    '06:20', '06:50', '07:20', '07:50', '08:20', '08:50', '09:20', '09:50',
+                    '10:20', '10:50', '11:20', '11:50', '12:20', '12:50', '13:20', '13:50',
+                    '14:20', '14:50', '15:20', '15:50', '16:20', '16:50', '17:20', '17:50',
+                    '18:20', '18:50', '19:20', '19:50', '20:20', '20:50', '21:20', '21:55',
+                    '22:25', '23:05', '23:45', '00:20', '00:50'
+                ]
+            }
+        };
+
+        // 2. 中環 6 號碼頭渡輪 → 梅窩（星期一至六用 weekday，星期日用 weekend）
+        const FERRY_CENTRAL_ROUTE = {
+            id: 'ferry-central',
+            type: 'ferry',
+            typeName: '新渡輪',
+            routeNo: '中環船',
+            originName: '中環 6 號碼頭 → 梅窩碼頭',
+            duration: '快船約 35 分鐘 / 普通約 55 分鐘',
+            fare: '普通 $17.2 起 / 快船 $34.1 起',
+            operator: '新渡輪 Sun Ferry',
+            color: 'blue',
+            icon: 'fa-ferry',
+            officialUrl: 'https://www.sunferry.com.hk/tc/route-and-fare/central-mui-wo/',
+            timetable: {
+                weekday: [
+                    '03:00|快船*', '06:10|普通', '06:50|普通', '07:10|快船', '07:40|快船',
+                    '08:30|普通', '09:00|快船', '09:50|快船', '10:30|普通', '11:10|快船',
+                    '11:50|快船', '12:30|普通', '13:10|快船', '13:50|快船', '14:30|普通',
+                    '15:10|快船', '15:50|快船', '16:30|普通', '17:20|快船', '17:40|普通',
+                    '18:00|快船', '18:30|普通', '19:00|快船', '19:30|快船', '20:00|普通',
+                    '20:35|快船+', '21:20|快船', '22:00|快船', '22:45|快船', '23:30|快船', '00:30|快船'
+                ],
+                weekend: [
+                    '03:00|快船*', '07:00|快船', '07:20|普通', '07:40|快船', '08:20|快船',
+                    '08:40|普通', '09:00|快船', '09:40|快船', '10:00|普通', '10:20|快船',
+                    '11:00|快船', '11:20|普通', '11:40|快船', '12:20|快船', '12:40|普通',
+                    '13:00|快船', '13:40|快船', '14:00|普通', '14:20|快船', '15:00|快船',
+                    '15:20|普通', '15:40|快船', '16:20|快船', '16:40|普通', '17:00|快船',
+                    '17:40|快船', '18:00|普通', '18:20|快船', '19:00|快船', '19:20|普通',
+                    '20:00|快船', '20:40|快船', '21:20|快船', '22:00|快船', '22:45|快船', '23:30|快船', '00:30|快船'
+                ]
+            }
+        };
+
+        // 3. 去東涌的巴士（其他地點轉乘用）
+        const TO_TUNG_CHUNG_BUS = {
+            id: 'bus-to-tungchung',
+            type: 'bus',
+            typeName: '接駁往東涌',
+            routeNo: 'E線巴士',
+            originName: '目前地區 → 東涌站（轉乘 3M）',
+            duration: '約 35–50 分鐘',
+            fare: '視乎路線（約 $13.9–$22.3）',
+            operator: '龍運 / 城巴',
+            color: 'teal',
+            icon: 'fa-bus',
+            officialUrl: 'https://www.td.gov.hk/tc/transport_in_hong_kong/public_transport/buses/index.html',
+            generateSchedule: () => generateIntervalSchedule('06:00', '00:30', 20)
+        };
+
+        // 4. 去中環的巴士（其他地點轉乘用）
+        const TO_CENTRAL_BUS = {
+            id: 'bus-to-central',
+            type: 'bus',
+            typeName: '接駁往中環',
+            routeNo: '過海/港島巴士',
+            originName: '目前地區 → 中環碼頭（轉乘渡輪）',
+            duration: '約 25–45 分鐘',
+            fare: '視乎路線（約 $7.1–$16.0）',
+            operator: '城巴 / 九巴',
+            color: 'indigo',
+            icon: 'fa-bus',
+            officialUrl: 'https://www.td.gov.hk/tc/transport_in_hong_kong/public_transport/buses/index.html',
+            generateSchedule: () => generateIntervalSchedule('06:00', '00:30', 15)
+        };
+
+        // --- 2. 全域狀態 ---
+        let currentUserPos = null;
+        let currentPosLabel = '尚未定位';
+        let isFallbackMode = false;
+        let selectedToTungChungStopOffset = 0;
+        let selectedToCentralStopOffset = 0;
+        let selectedToTungChungStopName = '';
+        let selectedToCentralStopName = '';
+        let selectedToTungChungRouteNo = '';
+        let selectedToCentralRouteNo = '';
+        // 儲存從政府開放數據 API 取得的真實站點與即時到站時間（快取）
+        const liveRouteStopsCache = {};
+        const liveRouteEtaCache = {};
+
+        // 透過香港政府開放數據 API (DATA.GOV.HK / 城巴 / 九巴) 抓取真實完整巴士站點
+        async function fetchGovBusStops(routeNo) {
+            const cleanNo = (routeNo || '').replace(/\s+/g, '').toUpperCase();
+            if (!cleanNo || /[^\w]/.test(cleanNo) || ['天星小輪', '港鐵', '愉景灣渡輪'].some(k => routeNo.includes(k))) {
+                return null;
+            }
+            if (liveRouteStopsCache[cleanNo]) return liveRouteStopsCache[cleanNo];
+
+            // 嘗試 1：九巴 / 龍運 Open Data API (data.etabus.gov.hk)
+            try {
+                const kmbRes = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/route-stop/${cleanNo}/outbound/1`);
+                if (kmbRes.ok) {
+                    const kmbJson = await kmbRes.json();
+                    if (kmbJson.data && kmbJson.data.length > 0) {
+                        const stopsList = await Promise.all(kmbJson.data.slice(0, 40).map(async (item, idx) => {
+                            try {
+                                const sRes = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/stop/${item.stop}`);
+                                const sJson = await sRes.json();
+                                return {
+                                    name: sJson.data?.name_tc || `站點 ${item.seq}`,
+                                    stopId: item.stop,
+                                    offset: idx * 2,
+                                    provider: 'kmb'
+                                };
+                            } catch {
+                                return { name: `站點 ${item.seq}`, stopId: item.stop, offset: idx * 2, provider: 'kmb' };
+                            }
+                        }));
+                        liveRouteStopsCache[cleanNo] = { provider: 'kmb', stops: stopsList };
+                        return liveRouteStopsCache[cleanNo];
+                    }
+                }
+            } catch (e) { /* 略過並嘗試城巴 API */ }
+
+            // 嘗試 2：城巴 / 新巴 Open Data API (rt.data.gov.hk)
+            try {
+                const ctbRes = await fetch(`https://rt.data.gov.hk/v2/transport/citybus/route-stop/CTB/${cleanNo}/outbound`);
+                if (ctbRes.ok) {
+                    const ctbJson = await ctbRes.json();
+                    if (ctbJson.data && ctbJson.data.length > 0) {
+                        const stopsList = await Promise.all(ctbJson.data.slice(0, 40).map(async (item, idx) => {
+                            try {
+                                const sRes = await fetch(`https://rt.data.gov.hk/v2/transport/citybus/stop/${item.stop}`);
+                                const sJson = await sRes.json();
+                                return {
+                                    name: sJson.data?.name_tc || `站點 ${item.seq}`,
+                                    stopId: item.stop,
+                                    offset: idx * 2,
+                                    provider: 'ctb'
+                                };
+                            } catch {
+                                return { name: `站點 ${item.seq}`, stopId: item.stop, offset: idx * 2, provider: 'ctb' };
+                            }
+                        }));
+                        liveRouteStopsCache[cleanNo] = { provider: 'ctb', stops: stopsList };
+                        return liveRouteStopsCache[cleanNo];
+                    }
+                }
+            } catch (e) { /* 退回本地參考資料 */ }
+
+            return null;
+        }
+
+        // 抓指定巴士站的政府即時到站預報 (ETA)
+        async function fetchGovStopEta(provider, stopId, routeNo) {
+            const cleanNo = (routeNo || '').replace(/\s+/g, '').toUpperCase();
+            const cacheKey = `${provider}_${stopId}_${cleanNo}`;
+            if (liveRouteEtaCache[cacheKey] && Date.now() - liveRouteEtaCache[cacheKey].ts < 25000) {
+                return liveRouteEtaCache[cacheKey].data;
+            }
+            try {
+                const url = provider === 'kmb'
+                    ? `https://data.etabus.gov.hk/v1/transport/kmb/eta/${stopId}/${cleanNo}/1`
+                    : `https://rt.data.gov.hk/v2/transport/citybus/eta/CTB/${stopId}/${cleanNo}`;
+                const res = await fetch(url);
+                if (!res.ok) return null;
+                const json = await res.json();
+                const now = Date.now();
+                const etas = (json.data || [])
+                    .filter(d => d.eta)
+                    .map(d => {
+                        const t = new Date(d.eta);
+                        const diffMins = Math.max(0, Math.round((t.getTime() - now) / 60000));
+                        const hh = t.getHours().toString().padStart(2, '0');
+                        const mm = t.getMinutes().toString().padStart(2, '0');
+                        return { time: `${hh}:${mm}`, tag: '即時', diffMins, isLast: false };
+                    })
+                    .slice(0, 4);
+                if (etas.length > 0) {
+                    liveRouteEtaCache[cacheKey] = { ts: now, data: etas };
+                    return etas;
+                }
+            } catch (e) { /* 失敗則回傳 null */ }
+            return null;
+        }
+
+        const TRANSFER_STOPS = {
+            toTungChung: {
+                default: [
+                    { name: '起點總站', offset: 0 },
+                    { name: '中途主要站', offset: 12 },
+                    { name: '東涌市中心', offset: 35 }
+                ]
+            },
+            toCentral: {
+                default: [
+                    { name: '起點總站', offset: 0 },
+                    { name: '中途主要站', offset: 10 },
+                    { name: '中環碼頭', offset: 25 }
+                ]
+            }
+        };
+
+        function onTransferStopChange(direction, selectEl) {
+            const offset = parseInt(selectEl.value, 10) || 0;
+            const stopName = selectEl.options[selectEl.selectedIndex]?.text || '';
+            if (direction === 'toTungChung') {
+                selectedToTungChungStopOffset = offset;
+                selectedToTungChungStopName = stopName;
+            } else {
+                selectedToCentralStopOffset = offset;
+                selectedToCentralStopName = stopName;
+            }
+            renderRoutes();
+        }
+
+        function onTransferRouteChange(direction, routeNo) {
+            if (direction === 'toTungChung') {
+                selectedToTungChungRouteNo = routeNo;
+                selectedToTungChungStopOffset = 0;
+                selectedToTungChungStopName = '';
+            } else {
+                selectedToCentralRouteNo = routeNo;
+                selectedToCentralStopOffset = 0;
+                selectedToCentralStopName = '';
+            }
+            renderRoutes();
+        }
+        // --- 3. 輔助函式 ---
+        function getHKNow() {
+            const now = new Date();
+            const hkString = now.toLocaleString('en-US', { timeZone: 'Asia/Hong_Kong' });
+            return new Date(hkString);
+        }
+
+        function generateIntervalSchedule(startStr, endStr, intervalMins) {
+            const list = [];
+            let [sh, sm] = startStr.split(':').map(Number);
+            let [eh, em] = endStr.split(':').map(Number);
+            let startTotal = sh * 60 + sm;
+            let endTotal = eh * 60 + em;
+            if (endTotal < startTotal) endTotal += 24 * 60;
+
+            for (let t = startTotal; t <= endTotal; t += intervalMins) {
+                const hh = Math.floor((t % (24 * 60)) / 60).toString().padStart(2, '0');
+                const mm = (t % 60).toString().padStart(2, '0');
+                list.push(`${hh}:${mm}`);
+            }
+            return list;
+        }
+
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        }
+
+        function formatDistance(km) {
+            if (km < 1) {
+                return `${Math.round(km * 1000)} 公尺`;
+            }
+            return `${km.toFixed(1)} 公里`;
+        }
+
+        function getNextDepartures(route, now, count = 4) {
+            const isSunday = now.getDay() === 0;
+            const isWeekend = route.type === 'ferry' ? isSunday : (now.getDay() === 0 || now.getDay() === 6);
+            const rawList = route.generateSchedule
+                ? route.generateSchedule(isWeekend)
+                : (isWeekend ? route.timetable.weekend : route.timetable.weekday);
+
+            const stopOffset = route.stopOffset || 0;
+            const nowMins = now.getHours() * 60 + now.getMinutes();
+            const upcoming = [];
+
+            rawList.forEach(entry => {
+                const [timeStr, tag] = entry.split('|');
+                let [h, m] = timeStr.split(':').map(Number);
+                let schedMins = h * 60 + m + stopOffset;
+                if (h < 2) schedMins += 24 * 60;
+                const diff = schedMins - nowMins;
+                if (diff >= 0) {
+                    const adjH = Math.floor((schedMins % (24 * 60)) / 60).toString().padStart(2, '0');
+                    const adjM = (schedMins % 60).toString().padStart(2, '0');
+                    upcoming.push({
+                        time: `${adjH}:${adjM}`,
+                        tag: tag || '',
+                        diffMins: diff,
+                        isLast: false
+                    });
+                }
+            });
+
+            if (upcoming.length > 0 && upcoming.length <= count) {
+                upcoming[upcoming.length - 1].isLast = true;
+            }
+
+            return upcoming.slice(0, count);
+        }
+
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            const text = document.getElementById('toast-message');
+            text.textContent = msg;
+            box.classList.remove('hidden');
+            setTimeout(() => {
+                box.classList.add('hidden');
+            }, 2800);
+        }
+
+        // --- 4. UI 渲染函式 ---
+        function updateClock() {
+            const hkNow = getHKNow();
+            const timeStr = hkNow.toLocaleTimeString('zh-HK', { hour12: false });
+            document.getElementById('live-clock').textContent = timeStr;
+            const isWeekend = hkNow.getDay() === 0 || hkNow.getDay() === 6;
+            const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
+            document.getElementById('day-type-badge').textContent = `星期${dayNames[hkNow.getDay()]}・${isWeekend ? '假日' : '平日'}`;
+        }
+
+        function renderPresetButtons() {
+            const container = document.getElementById('preset-locations');
+            container.innerHTML = PRESET_LOCATIONS.map(loc => `
+                <button onclick="setSimulatedLocation('${loc.id}')"
+                    class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 border border-slate-200 transition active:scale-95">
+                    ${loc.name}
+                </button>
+            `).join('');
+
+            const select = document.getElementById('origin-select');
+            if (select) {
+                const districts = KNOWN_PLACES.filter(p => p.name.endsWith('區'));
+                const hkIsland = districts.filter(p => ['central_western', 'wanchai', 'eastern', 'southern'].includes(p.id));
+                const kowloon = districts.filter(p => ['yautsimmong', 'shamshuipo', 'kowlooncity', 'wongtaisin', 'kwuntong'].includes(p.id));
+                const nt = districts.filter(p => ['kwaitsing', 'tsuenwan', 'tuenmun', 'yuenlong', 'north', 'taipo', 'shatin', 'saikung', 'islands'].includes(p.id));
+                select.innerHTML =
+                    '<option value="">-- 選擇香港十八區 --</option>' +
+                    '<optgroup label="常用樞紐"><option value="central">中環碼頭</option><option value="tungchung">東涌站</option></optgroup>' +
+                    `<optgroup label="香港島">${hkIsland.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</optgroup>` +
+                    `<optgroup label="九龍">${kowloon.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</optgroup>` +
+                    `<optgroup label="新界">${nt.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</optgroup>`;
+            }
+        }
+
+        function renderRouteCard(route, now) {
+            const colorMap = {
+                blue: { bg: 'bg-blue-50', text: 'text-blue-600', badge: 'bg-blue-600' },
+                emerald: { bg: 'bg-emerald-50', text: 'text-emerald-600', badge: 'bg-emerald-600' },
+                teal: { bg: 'bg-teal-50', text: 'text-teal-600', badge: 'bg-teal-600' },
+                indigo: { bg: 'bg-indigo-50', text: 'text-indigo-600', badge: 'bg-indigo-600' }
+            };
+            const theme = colorMap[route.color] || colorMap.emerald;
+            const isSunday = now.getDay() === 0;
+            const isWeekendRoute = route.type === 'ferry' ? isSunday : (now.getDay() === 0 || now.getDay() === 6);
+            const scheduleLabel = route.type === 'ferry'
+                ? (isWeekendRoute ? '假日（星期日）' : '平日（星期一至六）')
+                : (isWeekendRoute ? '假日' : '平日');
+
+            const deps = getNextDepartures(route, now, 4);
+            const departuresHtml = deps.length === 0
+                ? `<div class="col-span-4 text-center py-3 px-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                        <i class="fa-solid fa-moon mr-1 text-slate-400"></i>今日尾班已開出
+                   </div>`
+                : deps.map((dep, dIdx) => `
+                    <div class="text-center p-2 rounded-xl border ${dep.isLast ? 'bg-rose-50 border-rose-200' : (dIdx === 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-100')}">
+                        <div class="font-mono font-bold text-sm ${dep.isLast ? 'text-rose-700' : (dIdx === 0 ? 'text-emerald-700' : 'text-slate-700')}">
+                            ${dep.time}
+                            ${dep.isLast ? '<span class="block text-[9px] text-rose-600 font-sans font-normal">尾班</span>' : ''}
+                        </div>
+                        ${dep.tag ? `<div class="text-[10px] text-slate-500 font-medium">${dep.tag}</div>` : ''}
+                        <div class="text-[10px] font-medium mt-0.5 ${dep.diffMins <= 5 ? 'text-rose-600 font-bold' : 'text-slate-500'}">
+                            ${dep.diffMins === 0 ? '即將到站' : `${dep.diffMins}分後`}
+                        </div>
+                    </div>
+                `).join('');
+
+            const routeOptionsHtml = route.routeOptions && route.routeOptions.length > 1
+                ? `<div class="mt-3 flex flex-wrap items-center gap-1.5">
+                        <span class="text-[11px] font-semibold text-slate-500 mr-1">選擇巴士：</span>
+                        ${route.routeOptions.map(opt => `
+                            <button type="button" onclick="onTransferRouteChange('${route.transferDirection}', '${opt}')"
+                                class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition border ${opt === route.routeNo ? `${theme.badge} text-white border-transparent shadow-sm` : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
+                                ${opt}
+                            </button>
+                        `).join('')}
+                   </div>`
+                : '';
+
+            const stopSelectorHtml = route.stops && route.stops.length > 0
+                ? `<div class="mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center gap-2">
+                        <label class="text-[11px] font-semibold text-slate-600 shrink-0 flex items-center gap-1.5">
+                            <i class="fa-solid fa-location-dot ${theme.text}"></i>
+                            <span>選擇上車站點：</span>
+                        </label>
+                        <select onchange="onTransferStopChange('${route.transferDirection}', this)"
+                            class="flex-1 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+                            ${route.stops.map(s => `<option value="${s.offset}" ${s.offset === (route.stopOffset || 0) ? 'selected' : ''}>${s.name}${s.offset > 0 ? `（約 +${s.offset} 分鐘）` : '（首站）'}</option>`).join('')}
+                        </select>
+                   </div>`
+                : '';
+
+            const allStopsTimetableHtml = route.stops && route.stops.length > 0
+                ? `<details class="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden group">
+                        <summary class="px-3 py-2 text-[11px] font-semibold text-slate-600 cursor-pointer flex items-center justify-between hover:bg-slate-100/80 select-none">
+                            <span><i class="fa-solid fa-list-ul mr-1.5 ${theme.text}"></i>查看 ${route.routeNo} 所有巴士站及預計到站時間（共 ${route.stops.length} 站${route.isGovData ? '・政府開放數據' : ''}）</span>
+                            <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 transition-transform group-open:rotate-180"></i>
+                        </summary>
+                        <div class="divide-y divide-slate-200/70 bg-white px-3 py-1 max-h-80 overflow-y-auto">
+                            ${route.stops.map((s, idx) => {
+                                const stopDeps = getNextDepartures({ ...route, stopOffset: s.offset }, now, 2);
+                                const timesText = stopDeps.length > 0
+                                    ? stopDeps.map(d => `<span class="font-mono ${d.diffMins <= 5 ? 'text-rose-600 font-bold' : 'text-slate-700'}">${d.time}</span>`).join('<span class="text-slate-300 mx-1">/</span>')
+                                    : '<span class="text-slate-400">尾班已開</span>';
+                                return `
+                                    <div class="py-2 flex items-center justify-between gap-2 text-xs">
+                                        <div class="flex items-center gap-2 min-w-0">
+                                            <span class="w-4 h-4 rounded-full ${s.offset === (route.stopOffset || 0) ? `${theme.badge} text-white` : 'bg-slate-100 text-slate-500'} text-[10px] font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+                                            <span class="truncate ${s.offset === (route.stopOffset || 0) ? 'font-bold text-slate-900' : 'text-slate-700'}">${s.name}</span>
+                                        </div>
+                                        <div class="shrink-0 text-[11px]">${timesText}</div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                   </details>`
+                : '';
+
+            return `
+                <article class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="p-4">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl ${theme.bg} ${theme.text} flex items-center justify-center text-lg shrink-0">
+                                    <i class="fa-solid ${route.icon}"></i>
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="${theme.badge} text-white text-xs font-bold px-2 py-0.5 rounded-md">${route.routeNo}</span>
+                                        <span class="text-xs font-medium text-slate-500">${route.typeName}</span>
+                                    </div>
+                                    <h4 class="text-sm sm:text-base font-bold text-slate-800 mt-1">${route.originName}</h4>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                            <span><i class="fa-regular fa-clock mr-1 text-slate-400"></i>${route.duration}</span>
+                            <span><i class="fa-solid fa-coins mr-1 text-slate-400"></i>${route.fare}</span>
+                        </div>
+                        ${routeOptionsHtml}
+                        ${stopSelectorHtml}
+                        <div class="mt-3 pt-3 border-t border-slate-100">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                <p class="text-[11px] font-semibold text-slate-500">接下來 4 個預計到站時間・<span class="text-slate-700">${scheduleLabel}</span></p>
+                                ${route.officialUrl ? `<a href="${route.officialUrl}" target="_blank" rel="noopener" class="text-[11px] text-emerald-600 hover:underline font-medium">官方時間表 <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i></a>` : ''}
+                            </div>
+                            <div class="grid grid-cols-4 gap-2">
+                                ${departuresHtml}
+                            </div>
+                        </div>
+                        ${allStopsTimetableHtml}
+                    </div>
+                </article>
+            `;
+        }
+
+        function renderRoutes() {
+            const container = document.getElementById('routes-container');
+            const alertBox = document.getElementById('distance-alert-box');
+            const alertText = document.getElementById('distance-alert-text');
+            const countEl = document.getElementById('route-count');
+            const now = getHKNow();
+
+            const distToTungChung = currentUserPos ? calculateDistance(currentUserPos.lat, currentUserPos.lng, 22.2896, 113.9413) : Infinity;
+            const distToCentral = currentUserPos ? calculateDistance(currentUserPos.lat, currentUserPos.lng, 22.2869, 114.1566) : Infinity;
+
+            const isInTungChung = !isFallbackMode && (currentPosLabel.includes('東涌') || distToTungChung <= 2.5);
+            const isInCentral = !isFallbackMode && (currentPosLabel.includes('中環') || distToCentral <= 2.5);
+
+            if (isInTungChung) {
+                alertBox.classList.remove('hidden');
+                alertText.innerHTML = `你目前在<strong>東涌</strong>，只顯示 <strong>3M 巴士 → 梅窩</strong>（4 個班次）。`;
+                countEl.textContent = '1 條路線';
+                container.innerHTML = renderRouteCard(BUS_3M_ROUTE, now);
+            } else if (isInCentral) {
+                alertBox.classList.remove('hidden');
+                alertText.innerHTML = `你目前在<strong>中環</strong>，只顯示 <strong>中環船 → 梅窩</strong>（4 個班次）。`;
+                countEl.textContent = '1 條路線';
+                container.innerHTML = renderRouteCard(FERRY_CENTRAL_ROUTE, now);
+            } else {
+                const matchedPlace = KNOWN_PLACES.find(p => p.name === currentPosLabel);
+                const placeKey = matchedPlace?.id || 'default';
+                const tcStops = TRANSFER_STOPS.toTungChung[placeKey] || TRANSFER_STOPS.toTungChung.default;
+                const centralStops = TRANSFER_STOPS.toCentral[placeKey] || TRANSFER_STOPS.toCentral.default;
+
+                const tcOptions = (matchedPlace?.toTungChungBus || '').split('/').map(s => s.trim()).filter(Boolean);
+                const centralOptions = (matchedPlace?.toCentralBus || '').split('/').map(s => s.trim()).filter(Boolean);
+
+                const activeTcRoute = tcOptions.includes(selectedToTungChungRouteNo) ? selectedToTungChungRouteNo : (tcOptions[0] || '請選擇出發地');
+                const activeCentralRoute = centralOptions.includes(selectedToCentralRouteNo) ? selectedToCentralRouteNo : (centralOptions[0] || '請選擇出發地');
+
+                const toTcRoute = {
+                    ...TO_TUNG_CHUNG_BUS,
+                    routeNo: activeTcRoute,
+                    routeOptions: tcOptions,
+                    originName: matchedPlace?.toTungChungDesc || '請在上方輸入或選擇出發地以顯示具體巴士號',
+                    stops: liveRouteStopsCache[activeTcRoute.toUpperCase()]?.stops || tcStops,
+                    isGovData: Boolean(liveRouteStopsCache[activeTcRoute.toUpperCase()]?.stops),
+                    stopOffset: selectedToTungChungStopOffset,
+                    transferDirection: 'toTungChung'
+                };
+                const toCentralRoute = {
+                    ...TO_CENTRAL_BUS,
+                    routeNo: activeCentralRoute,
+                    routeOptions: centralOptions,
+                    originName: matchedPlace?.toCentralDesc || '請在上方輸入或選擇出發地以顯示具體巴士號',
+                    stops: liveRouteStopsCache[activeCentralRoute.toUpperCase()]?.stops || centralStops,
+                    isGovData: Boolean(liveRouteStopsCache[activeCentralRoute.toUpperCase()]?.stops),
+                    stopOffset: selectedToCentralStopOffset,
+                    transferDirection: 'toCentral'
+                };
+                // 非同步向政府開放數據 API 載入完整巴士站清單，載入完成後自動重繪
+                if (!liveRouteStopsCache[activeTcRoute.toUpperCase()]) {
+                    fetchGovBusStops(activeTcRoute).then(res => { if (res) renderRoutes(); });
+                }
+                if (!liveRouteStopsCache[activeCentralRoute.toUpperCase()]) {
+                    fetchGovBusStops(activeCentralRoute).then(res => { if (res) renderRoutes(); });
+                }
+
+                alertBox.classList.remove('hidden');
+                alertText.innerHTML = `你目前不在東涌或中環，以下提供兩組轉乘方案（各顯示 4 個班次）：<strong>去東涌巴士（${toTcRoute.routeNo}）＋ 3M 巴士</strong> 及 <strong>去中環巴士（${toCentralRoute.routeNo}）＋ 船去梅窩</strong>。`;
+                countEl.textContent = '2 組方案';
+                container.innerHTML = `
+                    <div class="space-y-2">
+                        <p class="text-xs font-bold text-teal-700 px-1 flex items-center gap-1.5"><i class="fa-solid fa-1"></i>方案一：${toTcRoute.routeNo} 去東涌 ＋ 3M 巴士</p>
+                        ${renderRouteCard(toTcRoute, now)}
+                        ${renderRouteCard(BUS_3M_ROUTE, now)}
+                    </div>
+                    <div class="space-y-2 pt-2">
+                        <p class="text-xs font-bold text-blue-700 px-1 flex items-center gap-1.5"><i class="fa-solid fa-2"></i>方案二：${toCentralRoute.routeNo} 去中環 ＋ 船去梅窩</p>
+                        ${renderRouteCard(toCentralRoute, now)}
+                        ${renderRouteCard(FERRY_CENTRAL_ROUTE, now)}
+                    </div>
+                `;
+            }
+        }
+
+        function handleOriginSearch() {
+            const inputVal = document.getElementById('origin-input').value.trim();
+            if (!inputVal) {
+                showToast('請輸入地名或從選單選擇');
+                return;
+            }
+            const matched = KNOWN_PLACES.find(p => p.name.includes(inputVal) || inputVal.includes(p.name));
+            if (matched) {
+                setSimulatedLocation(matched.id);
+                document.getElementById('origin-select').value = matched.id;
+            } else {
+                showToast(`找不到「${inputVal}」，請試試：旺角、銅鑼灣、沙田、東涌等`);
+            }
+        }
+
+        function setSimulatedLocation(placeId) {
+            const place = KNOWN_PLACES.find(p => p.id === placeId);
+            if (!place) return;
+            currentUserPos = { lat: place.lat, lng: place.lng };
+            currentPosLabel = place.name;
+            isFallbackMode = false;
+            selectedToTungChungStopOffset = 0;
+            selectedToCentralStopOffset = 0;
+            selectedToTungChungStopName = '';
+            selectedToCentralStopName = '';
+            selectedToTungChungRouteNo = '';
+            selectedToCentralRouteNo = '';
+
+            document.getElementById('location-status').textContent = `已切換至：${place.name}`;
+            document.getElementById('location-coords').textContent = `${place.lat.toFixed(4)}, ${place.lng.toFixed(4)}`;
+            const iconBox = document.getElementById('gps-icon-box');
+            iconBox.className = 'mt-0.5 w-9 h-9 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0';
+            iconBox.innerHTML = '<i class="fa-solid fa-location-dot"></i>';
+
+            const select = document.getElementById('origin-select');
+            if (select) select.value = place.id;
+
+            renderRoutes();
+            showToast(`出發地已設為：${place.name}`);
+        }
+
+        function requestGPS() {
+            const statusEl = document.getElementById('location-status');
+            const coordsEl = document.getElementById('location-coords');
+            const iconBox = document.getElementById('gps-icon-box');
+
+            statusEl.textContent = '正在獲取 GPS 定位...';
+            iconBox.className = 'mt-0.5 w-9 h-9 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0';
+            iconBox.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+
+            if (!navigator.geolocation) {
+                isFallbackMode = true;
+                currentUserPos = null;
+                statusEl.textContent = '瀏覽器不支援 GPS，已顯示核心路線';
+                coordsEl.textContent = '可手動輸入或選擇出發地';
+                iconBox.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+                renderRoutes();
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    isFallbackMode = false;
+                    currentUserPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                    currentPosLabel = '目前 GPS 位置';
+                    statusEl.textContent = '已取得目前 GPS 位置';
+                    coordsEl.textContent = `${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}`;
+                    iconBox.innerHTML = '<i class="fa-solid fa-location-crosshairs"></i>';
+                    renderRoutes();
+                },
+                () => {
+                    isFallbackMode = true;
+                    currentUserPos = null;
+                    statusEl.textContent = '未能取得 GPS（已顯示中環渡輪與往東涌巴士）';
+                    coordsEl.textContent = '你仍可手動輸入或選擇出發地計算距離';
+                    iconBox.className = 'mt-0.5 w-9 h-9 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0';
+                    iconBox.innerHTML = '<i class="fa-solid fa-location-dot"></i>';
+                    renderRoutes();
+                },
+                { enableHighAccuracy: true, timeout: 6000, maximumAge: 30000 }
+            );
+        }
+
+        // --- 6. 初始化 ---
+        window.addEventListener('DOMContentLoaded', () => {
+            updateClock();
+            setInterval(updateClock, 1000);
+            setInterval(renderRoutes, 30000);
+
+            renderPresetButtons();
+            renderRoutes();
+            requestGPS();
+
+            document.getElementById('refresh-gps-btn').addEventListener('click', requestGPS);
+            document.getElementById('origin-search-btn').addEventListener('click', handleOriginSearch);
+            document.getElementById('origin-input').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') handleOriginSearch();
+            });
+            document.getElementById('origin-select').addEventListener('change', (e) => {
+                if (e.target.value) setSimulatedLocation(e.target.value);
+            });
+        });
+    </script>
+</body>
+</html>
